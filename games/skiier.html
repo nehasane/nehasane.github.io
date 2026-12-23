@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Downhill</title>
+<meta name="claude:search" content="Downhill is an arcade skiing game. Steer a skier past trees, rocks and snowboarders while the slope gets faster and tighter. It has a top-down snowy look, keyboard and touch controls, and a saved best distance, similar to SkiFree.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#cfe0ee;--ink:#14294a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1b30;--ink:#e6f0fa}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1b30;--ink:#e6f0fa}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:500 15px "Bricolage Grotesque",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+header{display:flex;justify-content:space-between;width:min(96vw,420px);font-variant-numeric:tabular-nums}
+canvas{width:min(96vw,420px,calc((100vh - 90px)*2/3));aspect-ratio:2/3;background:#f6fafd;border-radius:6px;touch-action:none}
+</style>
+</head>
+<body>
+<header><span id="dist">0 m</span><span id="best">Best 0 m</span></header>
+<canvas id="c" width="800" height="1200" aria-label="Skiing game"></canvas>
+<span>Arrows or A/D to steer. On touch, hold the left or right side.</span>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+g.scale(2, 2);
+const W = 400, H = 600, SKIER_Y = 150, STEER = 260;
+const keys = new Set();
+let touch = 0, state = 'ready', s, best = 0;
+try { best = +localStorage.getItem('downhill-best') || 0; } catch {}
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function reset() {
+  s = { x: W / 2, vx: 0, t: 0, dist: 0, speed: 180, obs: [], next: 120, safe: W / 2, endedAt: 0 };
+}
+
+// Difficulty is a pure function of elapsed time.
+function level(t) {
+  return {
+    speed: Math.min(180 + t * 4.5, 520),
+    rowGap: Math.max(150 - t * 0.7, 105),
+    halfLane: Math.max(58 - t * 0.45, 28),
+    count: Math.min(2 + Math.floor(t / 15), 6),
+    boarders: t > 30 ? Math.min((t - 30) / 100, 0.35) : 0
+  };
+}
+
+// Each row keeps one clear lane that moves no farther than the skier can steer.
+function spawnRow(L) {
+  const reach = STEER * (L.rowGap / L.speed) * 0.6;
+  s.safe = clamp(s.safe + rand(-reach, reach), 50, W - 50);
+  for (let i = 0; i < L.count; i++) {
+    const moving = Math.random() < L.boarders;
+    const type = moving ? 'boarder' : Math.random() < 0.65 ? 'tree' : 'rock';
+    const r = type === 'tree' ? 13 : 11;
+    const x = rand(r, W - r);
+    if (Math.abs(x - s.safe) < L.halfLane + r) continue;
+    const left = x < s.safe;
+    s.obs.push({
+      type, r, x, y: H + 40,
+      vx: moving ? rand(50, 110) * (Math.random() < 0.5 ? -1 : 1) : 0,
+      min: left ? r : s.safe + L.halfLane + r,
+      max: left ? s.safe - L.halfLane - r : W - r
+    });
+  }
+}
+
+function update(dt) {
+  if (state !== 'playing') return;
+  s.t += dt;
+  const L = level(s.t);
+  s.speed = L.speed;
+  const dir = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0)
+            - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0) || touch;
+  s.vx += (dir * STEER - s.vx) * Math.min(dt * 14, 1);
+  s.x = clamp(s.x + s.vx * dt, 10, W - 10);
+  s.dist += s.speed * dt / 12;
+  s.next -= s.speed * dt;
+  if (s.next <= 0) { spawnRow(L); s.next += L.rowGap; }
+  for (const o of s.obs) {
+    o.y -= s.speed * dt;
+    if (o.vx) {
+      o.x += o.vx * dt;
+      if (o.x < o.min || o.x > o.max) { o.vx *= -1; o.x = clamp(o.x, o.min, o.max); }
+    }
+    if (Math.hypot(o.x - s.x, o.y - SKIER_Y) < o.r + 7) crash();
+  }
+  s.obs = s.obs.filter(o => o.y > -40);
+}
+
+function crash() {
+  if (state !== 'playing') return;
+  state = 'over';
+  s.endedAt = performance.now();
+  if (s.dist > best) {
+    best = Math.floor(s.dist);
+    try { localStorage.setItem('downhill-best', best); } catch {}
+  }
+}
+
+function shape(color, pts) {
+  g.fillStyle = color; g.beginPath();
+  pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p));
+  g.fill();
+}
+function dot(x, y, r, color) {
+  g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
+function drawObstacle({ type, x, y }) {
+  if (type === 'tree') {
+    g.fillStyle = '#6b4a33'; g.fillRect(x - 3, y + 8, 6, 9);
+    shape('#1f5c4a', [[x, y - 24], [x + 14, y - 2], [x - 14, y - 2]]);
+    shape('#174a3b', [[x, y - 12], [x + 17, y + 11], [x - 17, y + 11]]);
+  } else if (type === 'rock') {
+    shape('#7b8798', [[x - 13, y + 7], [x - 7, y - 7], [x + 4, y - 10], [x + 13, y + 7]]);
+  } else {
+    g.fillStyle = '#14294a'; g.fillRect(x - 14, y + 8, 28, 4);
+    g.fillStyle = '#7a3fb0'; g.fillRect(x - 6, y - 7, 12, 15);
+    dot(x, y - 12, 6, '#14294a');
+  }
+}
+function drawSkier() {
+  g.save();
+  g.translate(s.x, SKIER_Y);
+  g.rotate(-s.vx / STEER * 0.4);
+  if (state === 'over') g.rotate(1.4);
+  g.fillStyle = '#14294a'; g.fillRect(-9, -8, 3, 28); g.fillRect(6, -8, 3, 28);
+  g.fillStyle = '#e23b2e'; g.fillRect(-7, -7, 14, 17);
+  dot(0, -11, 6, '#f2b705');
+  g.restore();
+}
+
+function draw() {
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#dbe9f5';
+  for (let i = 0; i < 30; i++) {
+    const y = ((i * 97 - s.dist * 12) % H + H) % H;
+    g.fillRect((i * 151) % W, y, 3, 8 + s.speed / 30);
+  }
+  s.obs.forEach(drawObstacle);
+  drawSkier();
+  if (state !== 'playing') {
+    g.fillStyle = '#14294aee'; g.fillRect(40, 250, 320, 130);
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    g.font = '800 32px "Bricolage Grotesque", sans-serif';
+    g.fillText(state === 'ready' ? 'Downhill' : 'Wipeout!', W / 2, 297);
+    g.font = '500 16px "Bricolage Grotesque", sans-serif';
+    if (state === 'over') g.fillText(`You skied ${Math.floor(s.dist)} m`, W / 2, 327);
+    g.fillText('Press space or tap to ski', W / 2, 357);
+  }
+  document.getElementById('dist').textContent = `${Math.floor(s.dist)} m`;
+  document.getElementById('best').textContent = `Best ${best} m`;
+}
+
+function start() {
+  if (state === 'playing' || (state === 'over' && performance.now() - s.endedAt < 500)) return;
+  reset(); state = 'playing';
+}
+addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === ' ' || k.startsWith('Arrow')) e.preventDefault();
+  if (k === ' ' || k === 'Enter') start();
+  keys.add(k);
+});
+addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+addEventListener('blur', () => { keys.clear(); touch = 0; });
+cv.addEventListener('pointerdown', e => {
+  const b = cv.getBoundingClientRect();
+  if (state !== 'playing') start();
+  else touch = e.clientX < b.left + b.width / 2 ? -1 : 1;
+});
+addEventListener('pointerup', () => touch = 0);
+addEventListener('pointercancel', () => touch = 0);
+
+// Fixed timestep: same physics on 60 Hz and 144 Hz screens.
+const STEP = 1 / 120;
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min((now - last) / 1000, 0.1);
+  last = now;
+  while (acc >= STEP) { update(STEP); acc -= STEP; }
+  draw();
+  requestAnimationFrame(frame);
+}
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
