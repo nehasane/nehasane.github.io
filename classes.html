@@ -9,39 +9,35 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <style>
+    .class-list {
+      list-style: disc inside;
+      font-size: 1.1rem;
+      line-height: 2.2;
+    }
+    .class-list li::marker { color: var(--gold); }
+  </style>
 </head>
 <body>
   <header class="nav">
     <a class="name" href="index.html">Your Name</a>
     <nav aria-label="Main">
       <ul>
-        <li><a href="index.html" >Home</a></li>
+        <li><a href="index.html">Home</a></li>
         <li><a href="classes.html" aria-current="page">Classes</a></li>
-        <li><a href="projects.html" >Projects</a></li>
+        <li><a href="projects.html">Projects</a></li>
       </ul>
     </nav>
   </header>
   <main>
     <div class="intro">
       <h1>Classes</h1>
-      <p>The courses I’m taking and have taken, and what I’ve gotten out of them.</p>
     </div>
-    <ul class="rows">
-      <li class="row">
-        <span class="code">CS 101</span>
-        <div><h2>Introduction to Computer Science</h2><p>One line on what the course covered or what you liked about it.</p></div>
-        <span class="meta">Fall 2025</span>
-      </li>
-      <li class="row">
-        <span class="code">MATH 201</span>
-        <div><h2>Linear Algebra</h2><p>One line on what the course covered or what you liked about it.</p></div>
-        <span class="meta">Spring 2026</span>
-      </li>
-      <li class="row">
-        <span class="code">CLASS 301</span>
-        <div><h2>Course name</h2><p>One line on what the course covered or what you liked about it.</p></div>
-        <span class="meta">Fall 2026</span>
-      </li>
+    <ul class="class-list">
+      <li>Introduction to Computer Science</li>
+      <li>Linear Algebra</li>
+      <li>Course name</li>
+      <li>Course name</li>
     </ul>
   </main>
   <footer>© 2026 Your Name</footer>
